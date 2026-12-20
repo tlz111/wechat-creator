@@ -1,0 +1,4 @@
+- insert:
+    - id: wechat-creator
+      name: wechat-creator
+      config: {}

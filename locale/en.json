@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "WeChat creator",
+    "description": "Adds the wechat-creator skill. Give it WeChat article links and a target length and tone; it fetches the articles, writes an original public-diary post, builds a branded cover, and packages DOCX, HTML, and Markdown with images. Invoke with /wechat-creator. It relies on the workspace Python for lxml, Pillow, and python-docx; WeChat verification pages, image rights, and factual verification remain the user's responsibility."
+  }
+}

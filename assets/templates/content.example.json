@@ -1,0 +1,65 @@
+{
+  "meta": {
+    "slug": "2026-12-20-example",
+    "output_name": "wechat-creator-example",
+    "kicker": "kgty 的公开日记",
+    "title": "示例：把一条新闻写成一则公开日记",
+    "subtitle": "今天只有一件小事，但我想把它记下来。",
+    "byline": "2026.12.20｜kgty",
+    "doc_title": "示例：把一条新闻写成一则公开日记",
+    "author": "kgty",
+    "subject": "kgty 的公开日记 / 示例",
+    "footer": "kgty 的公开日记",
+    "html_title": "示例：把一条新闻写成一则公开日记",
+    "appendix_title": "发布备注（发布前请删除）",
+    "appendix": [
+      "这是示例备注。正式稿件请删除本页。",
+      "配图与事实请自行核对。"
+    ],
+    "notice": "示例文件：用于验证 wechat-creator 的排版与打包流程。"
+  },
+  "blocks": [
+    {
+      "type": "image",
+      "path": "assets/cover.jpg",
+      "width_cm": 16.4,
+      "caption": ""
+    },
+    {
+      "type": "p",
+      "text": "今天只有一件小事，但我想把它记下来。"
+    },
+    {
+      "type": "p",
+      "text": "这是一段示例正文。真实的文章由 **wechat-creator** 技能根据你提供的链接和字数要求生成。"
+    },
+    {
+      "type": "h2",
+      "number": "01",
+      "title": "第一步：抓取"
+    },
+    {
+      "type": "p",
+      "text": "技能会先抓取文章正文和配图，再决定保留哪几张图。"
+    },
+    {
+      "type": "bullets",
+      "items": [
+        "先核对标题、账号和发布时间。",
+        "再读正文，不要直接复制原段落。"
+      ]
+    },
+    {
+      "type": "keyline",
+      "text": "把“素材”变成“自己的话”。"
+    },
+    {
+      "type": "p",
+      "text": "示例结束。真正的日记，应该有自己的判断和语气。"
+    },
+    {
+      "type": "note",
+      "text": "示例文件，仅用于验证排版。"
+    }
+  ]
+}
