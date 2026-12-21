@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "公众号创作器",
-    "description": "添加 wechat-creator 技能。提供公众号文章链接、字数与口吻要求后，它会抓取原文、写成原创公开日记或 Agent乘百式工具手记、生成品牌封面，并打包 DOCX、HTML、Markdown 与配图。支持沿上一篇链接抓取一个合集。可用 /wechat-creator 调用。依赖工作区 Python 的 lxml、Pillow、python-docx；微信验证页、图片授权与事实核对仍需使用者负责。"
+    "description": "添加 wechat-creator 技能。提供公众号文章链接、字数与口吻要求后，它会抓取原文、写成融合场景实测与证据边界写法的原创公开日记、生成品牌封面，并打包 DOCX、HTML、Markdown 与配图。支持沿上一篇链接抓取一个合集。可用 /wechat-creator 调用。依赖工作区 Python 的 lxml、Pillow、python-docx；微信验证页、图片授权与事实核对仍需使用者负责。"
   }
 }
