@@ -4,23 +4,33 @@
 
 Usage:
     python fetch_wechat.py --out wechat-creator-output/2026-12-20 https://mp.weixin.qq.com/s/...
+    python fetch_wechat.py --out account-archive --follow-previous --max-articles 120 --no-images https://mp.weixin.qq.com/s/...
 
 The script uses the same public mobile endpoint a phone browser uses. It does
 not solve or bypass WeChat's interactive verification page; when WeChat returns
 that page, pass the article text manually or retry from a network where the
 link opens normally.
+
+--follow-previous walks the article page's pre_article_link. That link usually
+points to the previous post in the same collection/album, so it is a reliable
+way to archive a series, but it is not a guarantee that every post on an
+account is reachable. The profile's full history may require a WeChat client
+session.
 """
 
 from __future__ import annotations
 
 import argparse
 import datetime as _dt
+import gzip
 import io
 import json
 import re
 import ssl
 import sys
+import time
 import urllib.request
+import zlib
 from html import unescape
 from pathlib import Path
 
@@ -53,13 +63,22 @@ def fetch_bytes(url: str, timeout: int, referer: str | None = None) -> tuple[byt
         "User-Agent": UA,
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
         "Accept-Language": "zh-CN,zh;q=0.9",
-        "Accept-Encoding": "identity",
+        # WeChat article HTML is ~4 MB uncompressed. Gzip cuts the transfer to
+        # roughly a quarter and makes long archive walks much less likely to
+        # trip the public endpoint's rate limit.
+        "Accept-Encoding": "gzip, deflate",
     }
     if referer:
         headers["Referer"] = referer
     request = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(request, timeout=timeout, context=CTX) as response:
-        return response.read(), response.geturl(), response.headers.get("Content-Type", "")
+        data = response.read()
+        encoding = (response.headers.get("Content-Encoding") or "").lower()
+        if encoding == "gzip":
+            data = gzip.decompress(data)
+        elif encoding == "deflate":
+            data = zlib.decompress(data)
+        return data, response.geturl(), response.headers.get("Content-Type", "")
 
 
 def detect_encoding(raw: bytes) -> str:
@@ -134,7 +153,44 @@ def parse_article(raw: bytes, final_url: str) -> dict:
         "publish_time": extract_time(text),
         "content": "\n".join(lines),
         "images": images,
+        "previous_url": extract_previous_link(text),
     }
+
+
+def extract_previous_link(text: str) -> str:
+    """Return the previous article URL declared by a WeChat article page."""
+    match = re.search(r"pre_article_link\s*:\s*['\"]([^'\"]*)['\"]", text)
+    if not match:
+        return ""
+    value = (
+        match.group(1)
+        .replace("\\x26amp;", "&")
+        .replace("\\x26", "&")
+        .replace("\\u0026", "&")
+        .replace("\\x3d", "=")
+        .replace("\\x3f", "?")
+    )
+    value = unescape(value)
+    if value.startswith("http://mp.weixin.qq.com/"):
+        value = "https://mp.weixin.qq.com/" + value[len("http://mp.weixin.qq.com/") :]
+    return value
+
+
+def fetch_with_retries(
+    url: str, timeout: int, referer: str | None = None, retries: int = 3
+) -> tuple[bytes, str, str]:
+    """Fetch one page, retrying transient TLS/connection failures."""
+    last_error: Exception | None = None
+    for attempt in range(retries):
+        try:
+            return fetch_bytes(url, timeout, referer=referer)
+        except Exception as error:  # noqa: BLE001 - report the final failure
+            last_error = error
+            if attempt + 1 < retries:
+                time.sleep(1.5 * (attempt + 1))
+    if last_error is None:
+        raise RuntimeError("fetch failed without an error")
+    raise last_error  # type: ignore[misc]
 
 
 def normalize_image(data: bytes, content_type: str, destination: Path) -> tuple[Path | None, str | None]:
@@ -206,6 +262,18 @@ def main() -> int:
     parser.add_argument("--out", default="wechat-creator-output", help="Output folder")
     parser.add_argument("--timeout", type=int, default=40, help="Network timeout in seconds")
     parser.add_argument("--no-images", action="store_true", help="Do not download article images")
+    parser.add_argument(
+        "--follow-previous",
+        action="store_true",
+        help="Also fetch each page's pre_article_link (usually the previous post in a collection)",
+    )
+    parser.add_argument(
+        "--max-articles",
+        type=int,
+        default=100,
+        help="Safety limit when following previous links; 0 means no limit",
+    )
+    parser.add_argument("--delay", type=float, default=0.4, help="Seconds to wait between pages")
     args = parser.parse_args()
 
     out = Path(args.out).resolve()
@@ -214,7 +282,17 @@ def main() -> int:
 
     summaries: list[dict] = []
     failures = 0
-    for index, url in enumerate(args.urls, 1):
+    pending = list(args.urls)
+    seen: set[str] = set()
+    index = 0
+    limit = args.max_articles if args.max_articles > 0 else None
+    while pending and (limit is None or index < limit):
+        url = pending.pop(0)
+        canonical = url.split("#", 1)[0]
+        if canonical in seen:
+            continue
+        seen.add(canonical)
+        index += 1
         summary = {
             "index": index,
             "url": url,
@@ -228,7 +306,7 @@ def main() -> int:
             "error": None,
         }
         try:
-            raw, final_url, _content_type = fetch_bytes(url, args.timeout)
+            raw, final_url, _content_type = fetch_with_retries(url, args.timeout)
             parsed = parse_article(raw, final_url)
             image_results: list[dict] = []
             if not args.no_images and parsed["images"]:
@@ -248,6 +326,7 @@ def main() -> int:
                 "publish_time": parsed["publish_time"],
                 "content": parsed["content"],
                 "images": image_results,
+                "previous_url": parsed["previous_url"],
             }
             (articles_dir / f"{index:02d}.json").write_text(
                 json.dumps(article, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -257,6 +336,7 @@ def main() -> int:
                 f"Account: {parsed['nickname']}",
                 f"Published: {parsed['publish_time']}",
                 f"URL: {url}",
+                f"Previous: {parsed['previous_url']}",
                 "",
                 parsed["content"],
                 "",
@@ -275,14 +355,27 @@ def main() -> int:
                     "publish_time": parsed["publish_time"],
                     "content_chars": len(parsed["content"]),
                     "image_count": len(image_results),
+                    "previous_url": parsed["previous_url"],
                 }
             )
         except Exception as error:
             failures += 1
             summary["error"] = f"{type(error).__name__}: {error}"
         summaries.append(summary)
+        if args.follow_previous and summary.get("previous_url"):
+            next_url = str(summary["previous_url"])
+            if next_url.split("#", 1)[0] not in seen:
+                pending.append(next_url)
+        if pending and args.delay:
+            time.sleep(args.delay)
 
-    index_data = {"out": str(out), "articles": summaries, "failed": failures}
+    index_data = {
+        "out": str(out),
+        "articles": summaries,
+        "failed": failures,
+        "follow_previous": args.follow_previous,
+        "max_articles": args.max_articles,
+    }
     (out / "index.json").write_text(json.dumps(index_data, ensure_ascii=False, indent=2), encoding="utf-8")
 
     # Keep stdout ASCII-safe; titles and article bodies live in the UTF-8 files.

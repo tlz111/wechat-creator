@@ -41,6 +41,12 @@ def block_text(block: dict) -> str:
         return "\n".join(str(x) for x in block.get("items", []))
     if kind == "box":
         return "\n".join([str(block.get("title", ""))] + [str(x) for x in block.get("lines", [])])
+    if kind == "dialogue":
+        return "\n".join(
+            f"{turn.get('who', '')}：{turn.get('text', '')}"
+            for turn in block.get("turns", [])
+            if isinstance(turn, dict)
+        )
     if kind == "image":
         return str(block.get("caption", ""))
     return ""

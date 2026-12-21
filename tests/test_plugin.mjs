@@ -35,4 +35,7 @@ test('wechat-creator registers a loadable skill', async () => {
   assert.match(definition.content, /fetch_wechat\.py/)
   assert.match(definition.content, /build_article\.py/)
   assert.match(definition.content, /make_cover\.py/)
+  assert.match(definition.content, /agent-chengbai-style\.md/)
+  assert.match(definition.content, /follow-previous/)
+  assert.match(definition.content, /dialogue/)
 })

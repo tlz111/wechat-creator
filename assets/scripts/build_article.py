@@ -190,6 +190,42 @@ def add_box(doc, title, lines):
     sp.add_run("").font.size = Pt(2)
 
 
+def add_dialogue(doc, turns):
+    """Render a short transcript as a quiet, lightly filled card."""
+    turns = [turn for turn in turns if isinstance(turn, dict) and str(turn.get("text", "")).strip()]
+    if not turns:
+        return
+    table = doc.add_table(rows=1, cols=1)
+    table.alignment = WD_TABLE_ALIGNMENT.CENTER
+    table.autofit = False
+    table.columns[0].width = Cm(16.4)
+    cell = table.cell(0, 0)
+    cell.width = Cm(16.4)
+    set_cell_borders(cell, accent="CBD5E1")
+    set_cell_shading(cell, fill="F8FAFC")
+    set_cell_margins(cell)
+    for index, turn in enumerate(turns):
+        p = cell.paragraphs[0] if index == 0 else cell.add_paragraph()
+        p.paragraph_format.line_spacing = 1.55
+        p.paragraph_format.space_before = Pt(0)
+        p.paragraph_format.space_after = Pt(3)
+        who = str(turn.get("who", "")).strip()
+        if who:
+            label = p.add_run(f"{who}：")
+            set_run_font(
+                label,
+                size=10.5,
+                bold=True,
+                color=GRAY if who.lower() == "ai" else ORANGE,
+            )
+        add_runs(p, str(turn.get("text", "")), size=10.5, color=BODY)
+    sp = doc.add_paragraph()
+    sp.paragraph_format.space_before = Pt(0)
+    sp.paragraph_format.space_after = Pt(2)
+    sp.paragraph_format.line_spacing = 1
+    sp.add_run("").font.size = Pt(2)
+
+
 def add_keyline(doc, text):
     p = doc.add_paragraph()
     pf = p.paragraph_format
@@ -241,6 +277,12 @@ def block_plain_text(block: dict) -> str:
         return "\n".join(str(item) for item in block.get("items", []))
     if kind == "box":
         return "\n".join([str(block.get("title", ""))] + [str(x) for x in block.get("lines", [])])
+    if kind == "dialogue":
+        return "\n".join(
+            f"{turn.get('who', '')}：{turn.get('text', '')}"
+            for turn in block.get("turns", [])
+            if isinstance(turn, dict)
+        )
     if kind == "image":
         return str(block.get("caption", ""))
     return ""
@@ -315,6 +357,8 @@ def build_docx(data: dict, blocks: list[dict], out_path: Path, content_dir: Path
             add_h2(doc, block.get("number", ""), block.get("title", ""))
         elif kind == "box":
             add_box(doc, str(block.get("title", "")), [str(x) for x in block.get("lines", [])])
+        elif kind == "dialogue":
+            add_dialogue(doc, block.get("turns", []))
         elif kind == "keyline":
             add_keyline(doc, str(block.get("text", "")))
         elif kind == "note":
@@ -333,8 +377,8 @@ def build_docx(data: dict, blocks: list[dict], out_path: Path, content_dir: Path
         appendix = appendix.splitlines()
     appendix = [str(x) for x in appendix if str(x).strip()]
     if appendix:
-        doc.add_page_break()
         p = doc.add_paragraph()
+        p.paragraph_format.page_break_before = True
         p.paragraph_format.space_before = Pt(0)
         p.paragraph_format.space_after = Pt(10)
         r = p.add_run(str(meta.get("appendix_title", "发布备注（发布前请删除）")))
@@ -380,6 +424,15 @@ def build_html(data: dict, blocks: list[dict], out_path: Path, content_dir: Path
             parts.append(
                 f'<div class="box"><div class="box-title">{_html.escape(str(block.get("title", "")))}</div>{inner}</div>'
             )
+        elif kind == "dialogue":
+            inner = "".join(
+                f'<p><span class="who{" ai" if str(turn.get("who", "")).lower() == "ai" else ""}">'
+                f'{_html.escape(str(turn.get("who", "")))}：</span>'
+                f'{inline_html(str(turn.get("text", "")))}</p>'
+                for turn in block.get("turns", [])
+                if isinstance(turn, dict)
+            )
+            parts.append(f'<div class="dialogue">{inner}</div>')
         elif kind == "keyline":
             parts.append(f'<p class="keyline"><span class="bar">▌</span>{_html.escape(str(block.get("text", "")))}</p>')
         elif kind == "note":
@@ -439,6 +492,11 @@ def build_html(data: dict, blocks: list[dict], out_path: Path, content_dir: Path
     border-radius:8px; margin:24px 0; }}
   .box-title {{ color:var(--orange); font-weight:700; font-size:15.5px; margin-bottom:6px; }}
   .box p {{ margin:0 0 8px; font-size:15.5px; }}
+  .dialogue {{ background:#f8fafc; border-left:4px solid #cbd5e1; padding:18px 24px 14px;
+    border-radius:8px; margin:24px 0; }}
+  .dialogue p {{ margin:0 0 8px; font-size:15.5px; }}
+  .dialogue .who {{ color:var(--orange); font-weight:700; }}
+  .dialogue .who.ai {{ color:var(--muted); }}
   .keyline {{ font-size:21px; font-weight:800; color:#9a4a0c; line-height:1.65;
     margin:26px 0; padding-left:4px; }}
   .keyline .bar {{ color:var(--orange); margin-right:6px; }}
@@ -488,6 +546,10 @@ def build_md(data: dict, blocks: list[dict], out_path: Path, content_dir: Path, 
             lines += [f"> **{block.get('title', '')}**", ">"]
             lines += [f"> {str(line)}" for line in block.get("lines", [])]
             lines += [""]
+        elif kind == "dialogue":
+            for turn in block.get("turns", []):
+                if isinstance(turn, dict):
+                    lines += [f"**{turn.get('who', '')}：** {turn.get('text', '')}", ""]
         elif kind == "keyline":
             lines += [f"> **{block.get('text', '')}**", ""]
         elif kind == "note":
